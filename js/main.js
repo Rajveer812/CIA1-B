@@ -11,14 +11,100 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ==========================================
-    // 2. Local Storage API: Handle Likes
+    // 2. Local Storage API: Project Management & Rendering
     // ==========================================
-    // Check local storage on page load to set initial state for MediSync
-    const medisyncBtn = document.getElementById('like-btn-medisync');
-    if (medisyncBtn && localStorage.getItem('liked_medisync') === 'true') {
-        medisyncBtn.querySelector('.heart-icon').innerText = "♥";
-        medisyncBtn.querySelector('.heart-icon').classList.add('text-red-500');
+    const projectsGrid = document.getElementById('projectsGrid');
+    let projects = JSON.parse(localStorage.getItem('innoverse_projects')) || [
+        {
+            id: 'medisync',
+            title: 'MediSync — AI Diagnostics',
+            category: 'Healthcare',
+            description: 'Symptom-to-diagnosis NLP pipeline with 91% accuracy on rare disease classification.',
+            tag: '♙ BCA • FINAL YEAR',
+            likes: 142
+        }
+    ];
+
+    function saveProjects() {
+        localStorage.setItem('innoverse_projects', JSON.stringify(projects));
     }
+
+    function renderProjects(projectsToRender) {
+        if (!projectsGrid) return;
+        projectsGrid.innerHTML = '';
+        if (projectsToRender.length === 0) {
+            projectsGrid.innerHTML = '<p class="text-gray-400 col-span-full">No projects found.</p>';
+            return;
+        }
+
+        projectsToRender.forEach(proj => {
+            const isLiked = localStorage.getItem(`liked_${proj.id}`) === 'true';
+            const likeIcon = isLiked ? '♥' : '♡';
+            const likeColor = isLiked ? 'text-red-500' : '';
+            const displayLikes = isLiked ? proj.likes + 1 : proj.likes;
+            
+            const article = document.createElement('article');
+            article.className = 'bg-[#11131a] border border-gray-800 rounded-xl p-6 flex flex-col transition-all hover:border-gray-700 hover:shadow-[0_4px_20px_rgba(0,0,0,0.3)]';
+            article.innerHTML = `
+                <span class="text-cyan-400 text-[10px] font-bold tracking-widest uppercase mb-2 block">${proj.tag || 'NEW SUBMISSION'}</span>
+                <h3 class="text-lg font-bold text-white mb-2">${proj.title}</h3>
+                <p class="text-gray-400 text-sm mb-6 leading-relaxed flex-grow">${proj.description}</p>
+                <div class="flex items-center justify-between mt-4">
+                    <span class="bg-[#1a1d26] text-blue-400 px-2 py-1 rounded text-xs font-medium capitalize">${proj.category}</span>
+                    <div class="flex gap-4">
+                        <button onclick="shareProject('${proj.title.replace(/'/g, "\\'")}')" class="text-gray-400 hover:text-white transition-colors cursor-pointer text-xs flex items-center gap-1" title="Copy Link">🔗 Share</button>
+                        <button onclick="toggleLike('${proj.id}', this)" class="flex items-center gap-1 text-gray-400 hover:text-red-500 transition-colors text-xs font-medium cursor-pointer" id="like-btn-${proj.id}">
+                            <span class="heart-icon text-lg ${likeColor}">${likeIcon}</span> <span class="like-count">${displayLikes}</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            projectsGrid.appendChild(article);
+        });
+    }
+
+    function renderTopProjects() {
+        const topProjectsContainer = document.getElementById('topProjectsContainer');
+        if (!topProjectsContainer) return;
+        
+        topProjectsContainer.innerHTML = '';
+        
+        // Calculate actual likes for sorting
+        const projectsWithLikes = projects.map(proj => {
+            const isLiked = localStorage.getItem(`liked_${proj.id}`) === 'true';
+            return {
+                ...proj,
+                actualLikes: isLiked ? proj.likes + 1 : proj.likes,
+                isLiked: isLiked
+            };
+        });
+        
+        // Sort by actual likes descending and take top 3
+        const top3 = projectsWithLikes.sort((a, b) => b.actualLikes - a.actualLikes).slice(0, 3);
+        
+        top3.forEach(proj => {
+            const likeIcon = proj.isLiked ? '♥' : '♡';
+            const likeColor = proj.isLiked ? 'text-red-500' : '';
+            
+            const div = document.createElement('div');
+            div.className = 'bg-[#11131a] border border-gray-800 rounded-xl p-5 w-full flex flex-col transition-all hover:border-gray-700 hover:shadow-[0_4px_20px_rgba(0,0,0,0.3)]';
+            div.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-cyan-400 text-[10px] font-bold tracking-widest uppercase block">${proj.tag || 'NEW SUBMISSION'}</span>
+                    <button onclick="toggleLike('${proj.id}', this)" class="flex items-center gap-1 text-gray-400 hover:text-red-500 transition-colors text-xs font-medium cursor-pointer">
+                        <span class="heart-icon text-sm ${likeColor}">${likeIcon}</span> <span class="like-count">${proj.actualLikes}</span>
+                    </button>
+                </div>
+                <h3 class="text-md font-bold text-white mb-1 truncate">${proj.title}</h3>
+                <p class="text-gray-400 text-xs mb-1 truncate">${proj.description}</p>
+            `;
+            topProjectsContainer.appendChild(div);
+        });
+    }
+
+    // Initial render
+    renderProjects(projects);
+    renderTopProjects();
 
     // ==========================================
     // 3. Session Storage API: Remember Search
@@ -28,10 +114,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const savedSearch = sessionStorage.getItem('searchQuery');
         if (savedSearch) {
             searchInput.value = savedSearch;
+            filterProjects(savedSearch);
         }
         searchInput.addEventListener('input', (e) => {
-            sessionStorage.setItem('searchQuery', e.target.value);
+            const query = e.target.value;
+            sessionStorage.setItem('searchQuery', query);
+            filterProjects(query);
         });
+    }
+
+    function filterProjects(query) {
+        const lowerQuery = query.toLowerCase();
+        const filtered = projects.filter(p => 
+            p.title.toLowerCase().includes(lowerQuery) || 
+            p.description.toLowerCase().includes(lowerQuery) ||
+            p.category.toLowerCase().includes(lowerQuery)
+        );
+        renderProjects(filtered);
     }
 
     // ==========================================
@@ -124,6 +223,35 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (isValid) {
+                // Get form values
+                const title = document.getElementById('projTitle').value;
+                const category = document.getElementById('projCategory').value;
+                const url = document.getElementById('projUrl').value;
+                const desc = document.getElementById('projDesc').value;
+                const id = title.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now();
+
+                const newProject = {
+                    id: id,
+                    title: title,
+                    category: category,
+                    description: desc,
+                    tag: 'COMMUNITY SUBMISSION',
+                    likes: 0
+                };
+
+                // Add to projects array and save
+                projects.unshift(newProject);
+                saveProjects();
+                
+                // Re-render and re-filter
+                const currentSearch = searchInput ? searchInput.value : '';
+                if (currentSearch) {
+                    filterProjects(currentSearch);
+                } else {
+                    renderProjects(projects);
+                }
+                renderTopProjects();
+
                 // Show Success Notification
                 if ("Notification" in window && Notification.permission === "granted") {
                     new Notification("InnoVerse: Success!", {
@@ -136,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Reset and close
                 projectForm.reset();
-                fileInfo.classList.add('hidden');
+                if(fileInfo) fileInfo.classList.add('hidden');
                 submitModal.classList.add('hidden');
             }
         });
